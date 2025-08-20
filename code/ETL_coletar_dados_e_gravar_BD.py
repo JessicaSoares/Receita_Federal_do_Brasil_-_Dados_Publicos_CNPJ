@@ -17,6 +17,31 @@ import urllib.request
 import wget
 import zipfile
 
+from tqdm import tqdm
+
+def download_large_file(url, output_path):
+    resume_header = {}
+    if os.path.exists(output_path):
+        existing_size = os.path.getsize(output_path)
+        resume_header = {'Range': f'bytes={existing_size}-'}
+    else:
+        existing_size = 0
+
+    response = requests.get(url, stream=True, timeout=(10, 300)) 
+    total_size = int(response.headers.get('content-length', 0)) + existing_size
+
+    mode = 'ab' if existing_size > 0 else 'wb'
+    with open(output_path, mode) as f, tqdm(
+        total=total_size,
+        initial=existing_size,
+        unit='B',
+        unit_scale=True,
+        desc=os.path.basename(output_path)
+    ) as pbar:
+        for chunk in response.iter_content(chunk_size=1024 * 1024):
+            if chunk:
+                f.write(chunk)
+                pbar.update(len(chunk))
 
 def check_diff(url, file_name):
     '''
@@ -80,7 +105,7 @@ if not os.path.isfile(dotenv_path):
 print(dotenv_path)
 load_dotenv(dotenv_path=dotenv_path)
 
-dados_rf = 'http://200.152.38.155/CNPJ/'
+dados_rf = 'https://arquivos.receitafederal.gov.br/dados/cnpj/dados_abertos_cnpj/2025-06/'
 
 #%%
 # Read details from ".env" file:
@@ -158,7 +183,8 @@ for l in Files:
     url = dados_rf+l
     file_name = os.path.join(output_files, l)
     if check_diff(url, file_name):
-        wget.download(url, out=output_files, bar=bar_progress)
+        download_large_file(url, file_name)
+
 
 #%%
 # Download layout:
